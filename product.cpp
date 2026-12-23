@@ -5,15 +5,14 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <sstream>
+#include <vector>
 
 using namespace std;
-
-// ---------------- helper functions ----------------
-
 string makeId(char prefix, int no) {
     string num = to_string(no);
     while (num.length() < 3) {
-        num = "0" + num;          // 1 -> "001"
+        num = "0" + num;          
     }
     return string(1, prefix) + num;
 }
@@ -28,7 +27,7 @@ string toLower(string s) {
 bool isValidText(const string& s) {
     bool hasChar = false;
     for (size_t i = 0; i < s.length(); i++) {
-        if (s[i] == '|') return false;      // '|' is our file separator
+        if (s[i] == '|') return false;     
         if (s[i] != ' ') hasChar = true;
     }
     return hasChar;
@@ -40,8 +39,6 @@ string getCurrentDate() {
     strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", localtime(&t));
     return string(buf);
 }
-
-// ---------------- ProductManager ----------------
 
 ProductManager::ProductManager() {
     head = NULL;
@@ -72,10 +69,14 @@ bool ProductManager::clientExists(const string& clientId) {
     return clientIdExists(clientId);           // was: return true;
 }
 
-string ProductManager::addProduct(const string& name, const string& supplierId,
-                                  double price, string& err) {
+string ProductManager::addProduct(const string& name, const string& size,
+                                  const string& supplierId, double price, string& err) {
     if (!isValidText(name)) {
         err = "Invalid product name.";
+        return "";
+    }
+    if (!isValidText(size)) {
+        err = "Invalid size.";
         return "";
     }
     if (price < 0) {
@@ -91,12 +92,12 @@ string ProductManager::addProduct(const string& name, const string& supplierId,
     p->id = makeId('P', nextNo);
     nextNo++;
     p->name = name;
+    p->size = size;
     p->supplierId = supplierId;
     p->price = price;
     p->quantity = 0;
     p->next = NULL;
 
-    // insert at tail
     if (head == NULL) {
         head = p;
         tail = p;
@@ -129,6 +130,7 @@ int ProductManager::searchProducts(const string& keyword, Product* results[],
         if (k == "" ||
             toLower(cur->id).find(k) != string::npos ||
             toLower(cur->name).find(k) != string::npos ||
+            toLower(cur->size).find(k) != string::npos ||
             toLower(cur->supplierId).find(k) != string::npos) {
             results[count] = cur;
             count++;
@@ -151,7 +153,7 @@ bool ProductManager::sellProduct(StockManager* stock, const string& productId,
         return false;
     }
     if (!stock->stockOut(productId, qty, "Sale", err)) {
-        return false;               // not enough stock, etc.
+        return false;            
     }
     total = p->price * qty;
     return true;
@@ -171,6 +173,37 @@ bool ProductManager::restockProduct(StockManager* stock, const string& productId
     return true;
 }
 
+bool ProductManager::updateProduct(const string& productId, const string& name,
+                                   const string& size, const string& supplierId,
+                                   double price, string& err) {
+    Product* p = findProduct(productId);
+    if (p == NULL) {
+        err = "Product not found.";
+        return false;
+    }
+    if (!isValidText(name)) {
+        err = "Invalid product name.";
+        return false;
+    }
+    if (!isValidText(size)) {
+        err = "Invalid size.";
+        return false;
+    }
+    if (price < 0) {
+        err = "Price cannot be negative.";
+        return false;
+    }
+    if (!supplierExists(supplierId)) {
+        err = "Supplier not found.";
+        return false;
+    }
+    p->name = name;
+    p->size = size;
+    p->supplierId = supplierId;
+    p->price = price;
+    return true;
+}
+
 bool ProductManager::deleteProduct(const string& productId, string& err) {
     Product* prev = NULL;
     Product* cur = head;
@@ -183,12 +216,12 @@ bool ProductManager::deleteProduct(const string& productId, string& err) {
         return false;
     }
 
-    if (prev == NULL) {             // deleting the first node
+    if (prev == NULL) {            
         head = cur->next;
     } else {
         prev->next = cur->next;
     }
-    if (cur == tail) {              // deleting the last node
+    if (cur == tail) {             
         tail = prev;
     }
     delete cur;
@@ -201,8 +234,8 @@ bool ProductManager::save(const string& fileName) {
 
     Product* cur = head;
     while (cur != NULL) {
-        file << cur->id << '|' << cur->name << '|' << cur->supplierId << '|'
-             << cur->price << '|' << cur->quantity << '\n';
+        file << cur->id << '|' << cur->name << '|' << cur->size << '|'
+             << cur->supplierId << '|' << cur->price << '|' << cur->quantity << '\n';
         cur = cur->next;
     }
     file.close();
@@ -214,23 +247,34 @@ void ProductManager::load(const string& fileName) {
     nextNo = 1;
 
     ifstream file(fileName.c_str());
-    if (!file) return;              // first run: no file yet
-
-    string id, name, supplierId, priceText, qtyText;
+    if (!file) return;           
+    string line;
     int maxNo = 0;
 
-    while (getline(file, id, '|')) {
-        getline(file, name, '|');
-        getline(file, supplierId, '|');
-        getline(file, priceText, '|');
-        getline(file, qtyText);     // last field ends at the new line
+    while (getline(file, line)) {
+        if (line.empty()) continue;
+        vector<string> parts;
+        string field;
+        stringstream ss(line);
+        while (getline(ss, field, '|')) parts.push_back(field);
+        if (parts.size() < 5) continue;
 
         Product* p = new Product;
-        p->id = id;
-        p->name = name;
-        p->supplierId = supplierId;
-        p->price = atof(priceText.c_str());
-        p->quantity = atoi(qtyText.c_str());
+        if (parts.size() >= 6) {
+            p->id = parts[0];
+            p->name = parts[1];
+            p->size = parts[2];
+            p->supplierId = parts[3];
+            p->price = atof(parts[4].c_str());
+            p->quantity = atoi(parts[5].c_str());
+        } else {
+            p->id = parts[0];
+            p->name = parts[1];
+            p->size = "Free Size";
+            p->supplierId = parts[2];
+            p->price = atof(parts[3].c_str());
+            p->quantity = atoi(parts[4].c_str());
+        }
         p->next = NULL;
 
         if (head == NULL) {
@@ -241,7 +285,7 @@ void ProductManager::load(const string& fileName) {
             tail = p;
         }
 
-        int no = atoi(id.substr(1).c_str());    // "P005" -> 5
+        int no = atoi(p->id.substr(1).c_str());    
         if (no > maxNo) maxNo = no;
     }
     nextNo = maxNo + 1;

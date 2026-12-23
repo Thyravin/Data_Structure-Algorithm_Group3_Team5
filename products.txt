@@ -1,0 +1,30 @@
+P001|T-Shirt|S|S001|12.5|584
+P002|Jeans|XL|S002|25|147
+P003|Hoodie|S|S003|30|374
+P004|Polo Shirt|Free Size|S004|18.5|361
+P005|Dress|M|S005|35|0
+P006|Skirt|S|S001|22|711
+P007|Jacket|Free Size|S002|45|456
+P008|Shorts|XXL|S003|16|695
+P009|Blouse|Free Size|S004|20|0
+P010|Sweater|XL|S005|28.5|458
+P011|Cargo Pants|XXL|S001|32|31
+P012|Cardigan|XL|S002|27|53
+P013|Crop Top|XS|S003|14.5|735
+P014|Formal Shirt|XL|S004|24|318
+P015|Maxi Dress|Free Size|S005|42|26
+P016|Leggings|Free Size|S001|15|29
+P017|Denim Jacket|XXL|S002|38|506
+P018|Tracksuit|Free Size|S003|40|454
+P019|Tank Top|Free Size|S004|11.5|779
+P020|Mini Skirt|Free Size|S005|19|448
+P021|Windbreaker|M|S001|36|535
+P022|Linen Shirt|S|S002|26.5|79
+P023|Wide Leg Pants|XL|S003|29|758
+P024|Long Sleeve Top|S|S004|17|593
+P025|Jumpsuit|M|S005|39|705
+P026|Blazer|XXL|S001|50|23
+P027|Sweatpants|XS|S002|23|178
+P028|Vest|XL|S003|21|664
+P029|Evening Dress|Free Size|S004|55|242
+P030|Trousers|M|S005|31|461

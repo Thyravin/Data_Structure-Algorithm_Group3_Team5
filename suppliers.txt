@@ -1,0 +1,10 @@
+S001|Mekong Textile Mill|sales@mekongtextile.example|+855 92 867 191|Kampot|1
+S002|Bayon Denim Co|sales@bayondenim.example|+855 16 414 273|Siem Reap|1
+S003|Angkor Apparel Co|sales@angkorapparel.example|+855 89 699 360|Phnom Penh|1
+S004|Silk Road Garments|sales@silkroad.example|+855 92 561 908|Takeo|1
+S005|Royal Stitch Studio|sales@royalstitch.example|+855 15 348 703|Sihanoukville|1
+S006|Khmer Cotton Works|sales@khmercotton.example|+855 17 381 504|Kampong Cham|1
+S007|Golden Loom Factory|sales@goldenloom.example|+855 96 298 565|Phnom Penh|1
+S008|Lotus Knitwear|sales@lotusknit.example|+855 16 905 563|Sihanoukville|0
+S009|Sunrise Sportswear|sales@sunrisesport.example|+855 70 812 989|Poipet|1
+S010|Coastal Accessories|sales@coastalacc.example|+855 70 282 965|Phnom Penh|0
