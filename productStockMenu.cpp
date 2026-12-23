@@ -3,27 +3,18 @@
 #include <iostream>
 #include <iomanip>
 #include <cstdlib>
-
 using namespace std;
 
-// All helpers below are 'static' = private to this file.
-// This avoids a clash with readText() already defined in clientManagement.h.
-
-// ---------- input helpers ----------
-
-// getline(cin >> ws, ...) first skips the new line that readNumber() (cin >>)
-// leaves behind in the main menu, then reads the whole line (spaces allowed).
 static string inputText(const string& prompt) {
     string s;
     cout << prompt;
-    if (!getline(cin >> ws, s)) {           // input closed (Ctrl+Z / Ctrl+D)
+    if (!getline(cin >> ws, s)) {          
         cout << "\nInput closed. Goodbye!" << endl;
         exit(0);
     }
     return s;
 }
 
-// Returns the number typed, or -1 if the user typed anything that is not a number.
 static int inputInt(const string& prompt) {
     string s = inputText(prompt);
     for (size_t i = 0; i < s.length(); i++) {
@@ -36,17 +27,15 @@ static double inputDouble(const string& prompt) {
     return atof(inputText(prompt).c_str());
 }
 
-// ---------- display helpers ----------
-
 static void printProductHeader() {
-    cout << left << setw(8) << "ID" << setw(24) << "Name" << setw(10) << "Supplier"
-         << setw(10) << "Price" << "Stock" << endl;
-    cout << "------------------------------------------------------------" << endl;
+    cout << left << setw(8) << "ID" << setw(22) << "Name" << setw(11) << "Size"
+         << setw(10) << "Supplier" << setw(10) << "Price" << "Stock" << endl;
+    cout << "---------------------------------------------------------------------" << endl;
 }
 
 static void printProduct(Product* p) {
-    cout << left << setw(8) << p->id << setw(24) << p->name << setw(10) << p->supplierId
-         << setw(10) << p->price << p->quantity << endl;
+    cout << left << setw(8) << p->id << setw(22) << p->name << setw(11) << p->size
+         << setw(10) << p->supplierId << setw(10) << p->price << p->quantity << endl;
 }
 
 static void printMovementHeader() {
@@ -60,14 +49,13 @@ static void printMovement(Movement* m) {
          << setw(6) << m->qty << setw(15) << m->reason << m->date << endl;
 }
 
-// ---------- Function 3 actions ----------
-
 static void addProduct(ProductManager& pm) {
     string name = inputText("Product name: ");
+    string size = inputText("Size (XS/S/M/L/XL/XXL/Free Size): ");
     string supplierId = inputText("Supplier ID: ");
     double price = inputDouble("Price: ");
     string err;
-    string id = pm.addProduct(name, supplierId, price, err);
+    string id = pm.addProduct(name, size, supplierId, price, err);
     if (id == "") cout << "Error: " << err << endl;
     else cout << "Product added. ID = " << id << endl;
 }
@@ -86,7 +74,7 @@ static void viewProducts(ProductManager& pm) {
 }
 
 static void searchProducts(ProductManager& pm) {
-    string keyword = inputText("Search (ID, name or supplier): ");
+    string keyword = inputText("Search (ID, name, size or supplier): ");
     Product* found[100];
     int n = pm.searchProducts(keyword, found, 100);
     if (n == 0) {
@@ -120,6 +108,26 @@ static void restockProduct(ProductManager& pm, StockManager& sm) {
         cout << "Error: " << err << endl;
 }
 
+static void editProduct(ProductManager& pm) {
+    string productId = inputText("Product ID to edit: ");
+    Product* p = pm.findProduct(productId);
+    if (p == NULL) {
+        cout << "Error: Product not found." << endl;
+        return;
+    }
+    cout << "Editing " << p->id << " (" << p->name << ", size " << p->size
+         << ", supplier " << p->supplierId << ", price " << p->price << ")" << endl;
+    string name = inputText("New product name: ");
+    string size = inputText("New size (XS/S/M/L/XL/XXL/Free Size): ");
+    string supplierId = inputText("New supplier ID: ");
+    double price = inputDouble("New price: ");
+    string err;
+    if (pm.updateProduct(productId, name, size, supplierId, price, err))
+        cout << "Product updated." << endl;
+    else
+        cout << "Error: " << err << endl;
+}
+
 static void deleteProduct(ProductManager& pm) {
     string productId = inputText("Product ID to delete: ");
     Product* p = pm.findProduct(productId);
@@ -127,7 +135,7 @@ static void deleteProduct(ProductManager& pm) {
         cout << "Error: Product not found." << endl;
         return;
     }
-    string answer = inputText("Delete " + p->name + "? (y/n): ");   // confirmation
+    string answer = inputText("Delete " + p->name + "? (y/n): ");  
     if (answer != "y" && answer != "Y") {
         cout << "Cancelled." << endl;
         return;
@@ -136,8 +144,6 @@ static void deleteProduct(ProductManager& pm) {
     if (pm.deleteProduct(productId, err)) cout << "Product deleted." << endl;
     else cout << "Error: " << err << endl;
 }
-
-// ---------- Function 4 actions ----------
 
 static void stockIn(StockManager& sm) {
     string productId = inputText("Product ID: ");
@@ -177,7 +183,7 @@ static void stockOut(StockManager& sm) {
 
 static void showHistory(StockManager& sm, const string& productId) {
     Movement* hist[500];
-    int n = sm.getHistory(productId, hist, 500);       // newest first
+    int n = sm.getHistory(productId, hist, 500);      
     if (n == 0) {
         cout << "No movements yet." << endl;
         return;
@@ -185,8 +191,6 @@ static void showHistory(StockManager& sm, const string& productId) {
     printMovementHeader();
     for (int i = 0; i < n; i++) printMovement(hist[i]);
 }
-
-// ---------- the two menus ----------
 
 void productMenu(ProductManager& pm, StockManager& sm) {
     int choice = -1;
@@ -197,7 +201,8 @@ void productMenu(ProductManager& pm, StockManager& sm) {
         cout << "3. Search products" << endl;
         cout << "4. Sell product" << endl;
         cout << "5. Restock product" << endl;
-        cout << "6. Delete product" << endl;
+        cout << "6. Edit product" << endl;
+        cout << "7. Delete product" << endl;
         cout << "0. Back" << endl;
         choice = inputInt("Choose: ");
 
@@ -206,7 +211,8 @@ void productMenu(ProductManager& pm, StockManager& sm) {
         else if (choice == 3) searchProducts(pm);
         else if (choice == 4) sellProduct(pm, sm);
         else if (choice == 5) restockProduct(pm, sm);
-        else if (choice == 6) deleteProduct(pm);
+        else if (choice == 6) editProduct(pm);
+        else if (choice == 7) deleteProduct(pm);
         else if (choice != 0) cout << "Invalid choice." << endl;
     }
 }

@@ -1,17 +1,4 @@
-// Stock Hub - Windows GUI (native Win32 + GDI, no extra libraries)
-// Layout and features follow Stock_Hub.html:
-//   Main Menu, Suppliers, Clients, Products, Stock In & Out,
-//   Sales & Delivery, Statistics & Reports, Settings, Exit.
-//
-// Uses your existing product.cpp/.h and stock.cpp/.h unchanged
-// (products = singly linked list, stock movements = doubly linked list).
-//
-// Build:
-//   g++ gui_main.cpp product.cpp stock.cpp -o StockHub.exe -mwindows -lcomctl32 -lgdi32
-//
-// Data files (created next to the .exe, saved when you close the window):
-//   suppliers.txt clients.txt products.txt movements.txt orders.txt
-//   transactions.txt settings.txt
+
 
 #ifdef UNICODE
 #undef UNICODE
@@ -34,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-#include "stock.h"   // also includes product.h
+#include "stock.h"  
 
 #ifdef _MSC_VER
 #pragma comment(lib, "comctl32.lib")
@@ -44,27 +31,28 @@
 
 using namespace std;
 
-// =====================================================================
-//  Layout, colours, pages
-// =====================================================================
+
 
 static const int SIDE_W = 232;
-static const int X0 = 262;          // left edge of content
-static const int CW = 910;          // content width
-static const int CH = 580;          // client height
+static const int X0 = 262;         
+static const int CW = 910;          
+static const int CH = 580;         
+static int curW = X0 + CW + 28;
+static int curH = CH;
+static int minWinW = 0, minWinH = 0;
 
 static const COLORREF COL_NAVY   = RGB(20, 33, 61);
 static const COLORREF COL_NAVSEL = RGB(58, 70, 100);
-static const COLORREF COL_BG     = RGB(244, 246, 249);
-static const COLORREF COL_TEXT   = RGB(20, 33, 61);
-static const COLORREF COL_MUTED  = RGB(74, 84, 104);
-static const COLORREF COL_BLUE   = RGB(29, 78, 216);
-static const COLORREF COL_BLUEDK = RGB(23, 62, 175);
-static const COLORREF COL_BORDER = RGB(221, 226, 234);
-static const COLORREF COL_GRAY   = RGB(229, 231, 235);
-static const COLORREF COL_GRAYDK = RGB(209, 213, 219);
-static const COLORREF COL_RED    = RGB(251, 217, 217);
-static const COLORREF COL_REDDK  = RGB(244, 190, 190);
+static const COLORREF COL_BG     = RGB(242, 245, 249);
+static const COLORREF COL_TEXT   = RGB(15, 31, 61);
+static const COLORREF COL_MUTED  = RGB(74, 85, 104);
+static const COLORREF COL_BLUE   = RGB(22, 93, 240);
+static const COLORREF COL_BLUEDK = RGB(18, 76, 198);
+static const COLORREF COL_BORDER = RGB(229, 234, 242);
+static const COLORREF COL_GRAY   = RGB(229, 232, 238);
+static const COLORREF COL_GRAYDK = RGB(212, 216, 224);
+static const COLORREF COL_RED    = RGB(249, 218, 218);
+static const COLORREF COL_REDDK  = RGB(242, 194, 194);
 
 enum { PG_MENU, PG_SUP, PG_CLI, PG_PRO, PG_STK, PG_SAL, PG_FIN, PG_STS, PG_STC, PG_SET, N_PAGES };
 enum { N_NAV = 9 };
@@ -91,7 +79,7 @@ static const char* MENU_T[8] = {
 static const char* MENU_D[8] = {
     "Add, View, Details, Search, Update, Delete, Sort, Filter, Activate/Deactivate",
     "Add, View, Details, Search, Update, Delete, Activate/Deactivate clients",
-    "Add Product, View Products, Search Product, Sell to client, Restock from supplier",
+    "Add, Edit, Delete, View, Search Product (with Size), Sell to client, Restock from supplier",
     "Stock in, stock out, stock movement history, low stock",
     "Sale to customer, delivery status: pending, shipped, delivered, cancelled",
     "Income and outcome, supplier statistics, product statistics, active and inactive suppliers",
@@ -99,9 +87,6 @@ static const char* MENU_D[8] = {
     "Close application" };
 static const int MENU_PG[8] = { PG_SUP, PG_CLI, PG_PRO, PG_STK, PG_SAL, PG_FIN, PG_SET, -1 };
 
-// =====================================================================
-//  Data
-// =====================================================================
 
 struct Party { string id, name, email, phone, city; bool active; };
 struct Order { string id, cid, pid; int qty; double price; string date, status; };
@@ -115,7 +100,6 @@ static string cur = "$";
 static int curIndex = 0;
 static const char* CURS[5] = { "$", "EUR ", "GBP ", "KHR ", "THB " };
 
-// product.cpp calls these two functions
 bool supplierIdExists(const string& id) {
     for (size_t i = 0; i < suppliers.size(); i++) if (suppliers[i].id == id) return true;
     return false;
@@ -137,8 +121,6 @@ static int curPage = 0;
 static HFONT fUI, fBold, fTitle, fNum, fNav, fBrand;
 static HBRUSH brNavy, brNavSel, brBg, brCard, brBlue, brBlueDk, brGray, brGrayDk, brRed, brRedDk, brBarRed;
 static HPEN penBorder;
-
-// ---------------- small helpers ----------------
 
 static vector<string> split(const string& s, char d) {
     vector<string> r;
@@ -244,8 +226,6 @@ static void warnBox(const string& s) {
     MessageBoxA(hMain, s.c_str(), "Stock Hub", MB_OK | MB_ICONWARNING);
 }
 
-// ---------------- statistics helpers ----------------
-
 static double stockValue() {
     double v = 0;
     for (Product* p = pm.getHead(); p; p = p->next) v += p->price * p->quantity;
@@ -276,10 +256,6 @@ static int countOrders(const string& st) {
     for (size_t i = 0; i < orders.size(); i++) if (orders[i].status == st) n++;
     return n;
 }
-
-// =====================================================================
-//  Saving / loading / sample data
-// =====================================================================
 
 static bool fileExists(const char* f) { ifstream in(f); return (bool)in; }
 
@@ -400,9 +376,9 @@ static void seedAll() {
 
     {
         ofstream f("products.txt");
-        f << "P001|Cardboard box|S001|0.4|5000\n";
-        f << "P002|Pallet wrap|S001|6.2|800\n";
-        f << "P003|Rice 25kg|S003|18|300\n";
+        f << "P001|T-Shirt|M|S001|12.50|500\n";
+        f << "P002|Jeans|L|S002|25.00|300\n";
+        f << "P003|Hoodie|XL|S003|30.00|180\n";
     }
     {
         ofstream f("movements.txt");
@@ -422,13 +398,9 @@ static void wipeAll() {
     sm.load();
 }
 
-// =====================================================================
-//  Fonts and controls
-// =====================================================================
-
 static HFONT makeFont(int height, int weight) {
     return CreateFontA(height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET,
-                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, 5 /*CLEARTYPE*/,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, 5,
                        DEFAULT_PITCH | FF_DONTCARE, "Segoe UI");
 }
 
@@ -493,6 +465,15 @@ static void pBtn(Page& pg, const char* text, int x, int y, int w, int style, fun
     actions.push_back(fn);
     btnStyle.push_back(style);
     pg.ctrls.push_back(mk("BUTTON", text, BS_OWNERDRAW, x, y, w, 34, 0, id));
+}
+
+static HWND pBtnRet(Page& pg, const char* text, int x, int y, int w, int h, int style, function<void()> fn) {
+    int id = 1000 + (int)actions.size();
+    actions.push_back(fn);
+    btnStyle.push_back(style);
+    HWND b = mk("BUTTON", text, BS_OWNERDRAW, x, y, w, h, 0, id);
+    pg.ctrls.push_back(b);
+    return b;
 }
 
 static string selectedId(HWND list) {
@@ -646,6 +627,384 @@ static bool runForm(const string& title, vector<FField>& f, const string& okText
 }
 
 // =====================================================================
+//  Reusable Rounded Card Table (Suppliers, Clients, Stock, Sales, Finance)
+// =====================================================================
+
+struct CTBtn {
+    string label;
+    int width;
+    bool danger;
+};
+struct CTRow {
+    string id;
+    vector<string> cells;
+    vector<CTBtn> btns;
+};
+struct CTCol {
+    string title;
+    int width;
+    bool bold;
+    bool colorStatus;
+    int align;          // 0 = left, 1 = right
+};
+static CTCol ctCol(const char* title, int width, bool bold = false, bool colorStatus = false, int align = 0) {
+    CTCol c;
+    c.title = title; c.width = width; c.bold = bold; c.colorStatus = colorStatus; c.align = align;
+    return c;
+}
+static CTBtn ctBtn(const string& label, int width, bool danger = false) {
+    CTBtn b;
+    b.label = label; b.width = width; b.danger = danger;
+    return b;
+}
+
+struct CardTable {
+    HWND hwnd = NULL;
+    int padX = 18;
+    int hdrH = 44;
+    int rowH = 52;
+    int btnH = 30;
+    int btnGap = 7;
+    int scroll = 0;
+    int hoverRow = -1, hoverBtn = -1;
+    int pressRow = -1, pressBtn = -1;
+    bool tracking = false;
+    string emptyText = "No records found.";
+    string actionsTitle = "";
+    vector<CTCol> cols;
+    vector<CTRow> rows;
+    function<void(int row, int btn)> onBtn;
+};
+
+static COLORREF statusTextColor(const string& s) {
+    if (s == "Active" || s == "OK" || s == "Delivered" || s == "Stock in" || s == "In" || s == "Income")
+        return RGB(21, 128, 61);
+    if (s == "Low" || s == "Pending")
+        return RGB(180, 83, 9);
+    if (s == "Shipped")
+        return RGB(29, 78, 216);
+    if (s == "Inactive" || s == "Out of stock" || s == "Cancelled" || s == "Stock out" || s == "Out" || s == "Outcome")
+        return RGB(185, 28, 28);
+    return COL_TEXT;
+}
+
+static int ctMaxScroll(const CardTable* ct, int cardH) {
+    int bodyH = max(1, cardH - ct->hdrH - 6);
+    return max(0, (int)ct->rows.size() * ct->rowH - bodyH);
+}
+
+static void ctSyncScroll(CardTable* ct) {
+    if (!ct || !ct->hwnd) return;
+    RECT rc;
+    GetClientRect(ct->hwnd, &rc);
+    int bodyH = max(1, (int)rc.bottom - ct->hdrH - 6);
+    int mx = ctMaxScroll(ct, rc.bottom);
+    if (ct->scroll < 0) ct->scroll = 0;
+    if (ct->scroll > mx) ct->scroll = mx;
+
+    SCROLLINFO si;
+    ZeroMemory(&si, sizeof(si));
+    si.cbSize = sizeof(si);
+    si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    si.nMin = 0;
+    si.nMax = max(0, (int)ct->rows.size() * ct->rowH - 1);
+    si.nPage = (UINT)bodyH;
+    si.nPos = ct->scroll;
+    SetScrollInfo(ct->hwnd, SB_VERT, &si, TRUE);
+}
+
+static void ctRefresh(CardTable* ct) {
+    if (!ct) return;
+    ct->hoverRow = ct->hoverBtn = ct->pressRow = ct->pressBtn = -1;
+    ctSyncScroll(ct);
+    if (ct->hwnd) InvalidateRect(ct->hwnd, NULL, FALSE);
+}
+
+static int ctActionsX(const CardTable* ct) {
+    int x = ct->padX;
+    for (size_t c = 0; c < ct->cols.size(); c++) x += ct->cols[c].width;
+    return x;
+}
+
+static RECT ctBtnRect(const CardTable* ct, int rowIdx, int btnIdx) {
+    int yTop = ct->hdrH + rowIdx * ct->rowH - ct->scroll;
+    int btnY = yTop + (ct->rowH - ct->btnH) / 2;
+    int x = ctActionsX(ct);
+    const CTRow& row = ct->rows[rowIdx];
+    for (int i = 0; i < btnIdx; i++) x += row.btns[i].width + ct->btnGap;
+    RECT r = { x, btnY, x + row.btns[btnIdx].width, btnY + ct->btnH };
+    return r;
+}
+
+static bool ctHitTest(const CardTable* ct, int mx, int my, int h, int& outRow, int& outBtn) {
+    outRow = -1;
+    outBtn = -1;
+    if (my < ct->hdrH || my >= h - 4) return false;
+    for (size_t i = 0; i < ct->rows.size(); i++) {
+        int yTop = ct->hdrH + (int)i * ct->rowH - ct->scroll;
+        if (my < yTop || my >= yTop + ct->rowH) continue;
+        for (size_t b = 0; b < ct->rows[i].btns.size(); b++) {
+            RECT r = ctBtnRect(ct, (int)i, (int)b);
+            if (mx >= r.left && mx < r.right && my >= r.top && my < r.bottom) {
+                outRow = (int)i;
+                outBtn = (int)b;
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
+static LRESULT CALLBACK CardTableProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    CardTable* ct = (CardTable*)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
+    switch (msg) {
+    case WM_CREATE: {
+        CREATESTRUCTA* cs = (CREATESTRUCTA*)lp;
+        SetWindowLongPtrA(hwnd, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_SIZE:
+        if (ct) ctSyncScroll(ct);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    case WM_VSCROLL: {
+        if (!ct) return 0;
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int code = LOWORD(wp);
+        int mx = ctMaxScroll(ct, rc.bottom);
+        int page = max(ct->rowH, (int)rc.bottom - ct->hdrH - ct->rowH);
+        if (code == SB_LINEUP) ct->scroll -= 30;
+        else if (code == SB_LINEDOWN) ct->scroll += 30;
+        else if (code == SB_PAGEUP) ct->scroll -= page;
+        else if (code == SB_PAGEDOWN) ct->scroll += page;
+        else if (code == SB_THUMBTRACK || code == SB_THUMBPOSITION) {
+            SCROLLINFO si = { sizeof(si), SIF_TRACKPOS };
+            GetScrollInfo(hwnd, SB_VERT, &si);
+            ct->scroll = si.nTrackPos;
+        }
+        if (ct->scroll < 0) ct->scroll = 0;
+        if (ct->scroll > mx) ct->scroll = mx;
+        ctSyncScroll(ct);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+    case WM_MOUSEWHEEL: {
+        if (!ct) return 0;
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int delta = GET_WHEEL_DELTA_WPARAM(wp);
+        ct->scroll -= (delta / 120) * 40;
+        int mx = ctMaxScroll(ct, rc.bottom);
+        if (ct->scroll < 0) ct->scroll = 0;
+        if (ct->scroll > mx) ct->scroll = mx;
+        ctSyncScroll(ct);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        if (!ct) return 0;
+        if (!ct->tracking) {
+            TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+            TrackMouseEvent(&tme);
+            ct->tracking = true;
+        }
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int r = -1, b = -1;
+        ctHitTest(ct, (short)LOWORD(lp), (short)HIWORD(lp), rc.bottom, r, b);
+        if (r != ct->hoverRow || b != ct->hoverBtn) {
+            ct->hoverRow = r;
+            ct->hoverBtn = b;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        if (!ct) return 0;
+        ct->tracking = false;
+        if (ct->hoverRow != -1 || ct->hoverBtn != -1) {
+            ct->hoverRow = ct->hoverBtn = -1;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    case WM_SETCURSOR:
+        if (ct && LOWORD(lp) == HTCLIENT && ct->hoverBtn >= 0) {
+            SetCursor(LoadCursorA(NULL, (LPCSTR)IDC_HAND));
+            return TRUE;
+        }
+        break;
+    case WM_LBUTTONDOWN: {
+        if (!ct) return 0;
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int r = -1, b = -1;
+        if (ctHitTest(ct, (short)LOWORD(lp), (short)HIWORD(lp), rc.bottom, r, b)) {
+            ct->pressRow = r;
+            ct->pressBtn = b;
+            SetCapture(hwnd);
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        if (!ct) return 0;
+        int pr = ct->pressRow, pb = ct->pressBtn;
+        if (pr >= 0) {
+            ReleaseCapture();
+            ct->pressRow = ct->pressBtn = -1;
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            int r = -1, b = -1;
+            ctHitTest(ct, (short)LOWORD(lp), (short)HIWORD(lp), rc.bottom, r, b);
+            InvalidateRect(hwnd, NULL, FALSE);
+            if (r == pr && b == pb && ct->onBtn) ct->onBtn(r, b);
+        }
+        return 0;
+    }
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int w = rc.right, h = rc.bottom;
+        if (w <= 0 || h <= 0) { EndPaint(hwnd, &ps); return 0; }
+
+        HDC dc = CreateCompatibleDC(hdc);
+        HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+        HBITMAP oldBmp = (HBITMAP)SelectObject(dc, bmp);
+
+        FillRect(dc, &rc, brBg);
+        SetBkMode(dc, TRANSPARENT);
+
+        HBRUSH oldBr = (HBRUSH)SelectObject(dc, brCard);
+        HPEN oldPen = (HPEN)SelectObject(dc, penBorder);
+        RoundRect(dc, 0, 0, w, h, 14, 14);
+
+        HFONT oldF = (HFONT)SelectObject(dc, fNav);
+        if (ct) {
+            SetTextColor(dc, COL_MUTED);
+            int x = ct->padX;
+            for (size_t c = 0; c < ct->cols.size(); c++) {
+                RECT hr = { x, 6, x + ct->cols[c].width - 8, ct->hdrH - 2 };
+                UINT fmt = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | (ct->cols[c].align == 1 ? DT_RIGHT : DT_LEFT);
+                DrawTextA(dc, ct->cols[c].title.c_str(), -1, &hr, fmt);
+                x += ct->cols[c].width;
+            }
+            if (!ct->actionsTitle.empty()) {
+                RECT hr = { x, 6, w - ct->padX, ct->hdrH - 2 };
+                DrawTextA(dc, ct->actionsTitle.c_str(), -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+            }
+
+            MoveToEx(dc, ct->padX, ct->hdrH - 1, NULL);
+            LineTo(dc, w - ct->padX, ct->hdrH - 1);
+
+            int saved = SaveDC(dc);
+            IntersectClipRect(dc, 2, ct->hdrH, w - 2, h - 4);
+
+            if (ct->rows.empty()) {
+                SelectObject(dc, fUI);
+                SetTextColor(dc, COL_MUTED);
+                RECT er = { ct->padX, ct->hdrH, w - ct->padX, h - 10 };
+                DrawTextA(dc, ct->emptyText.c_str(), -1, &er, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+            } else {
+                for (size_t i = 0; i < ct->rows.size(); i++) {
+                    int y0 = ct->hdrH + (int)i * ct->rowH - ct->scroll;
+                    if (y0 + ct->rowH < ct->hdrH || y0 >= h) continue;
+
+                    if (i > 0) {
+                        SelectObject(dc, penBorder);
+                        MoveToEx(dc, ct->padX, y0, NULL);
+                        LineTo(dc, w - ct->padX, y0);
+                    }
+
+                    const CTRow& row = ct->rows[i];
+                    int cx = ct->padX;
+                    for (size_t c = 0; c < ct->cols.size() && c < row.cells.size(); c++) {
+                        SelectObject(dc, (ct->cols[c].bold || ct->cols[c].colorStatus) ? fBold : fUI);
+                        SetTextColor(dc, ct->cols[c].colorStatus ? statusTextColor(row.cells[c]) : COL_TEXT);
+                        RECT cr = { cx, y0, cx + ct->cols[c].width - 8, y0 + ct->rowH };
+                        UINT fmt = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX |
+                                   (ct->cols[c].align == 1 ? DT_RIGHT : DT_LEFT);
+                        DrawTextA(dc, row.cells[c].c_str(), -1, &cr, fmt);
+                        cx += ct->cols[c].width;
+                    }
+
+                    for (size_t b = 0; b < row.btns.size(); b++) {
+                        RECT br = ctBtnRect(ct, (int)i, (int)b);
+                        bool active = ((int)i == ct->pressRow && (int)b == ct->pressBtn) ||
+                                      ((int)i == ct->hoverRow && (int)b == ct->hoverBtn);
+                        HBRUSH bBrush = row.btns[b].danger ? (active ? brRedDk : brRed) : (active ? brGrayDk : brGray);
+                        COLORREF tCol = row.btns[b].danger ? RGB(153, 27, 27) : RGB(30, 41, 59);
+                        SelectObject(dc, bBrush);
+                        SelectObject(dc, GetStockObject(NULL_PEN));
+                        RoundRect(dc, br.left, br.top, br.right, br.bottom, 10, 10);
+                        SelectObject(dc, fNav);
+                        SetTextColor(dc, tCol);
+                        DrawTextA(dc, row.btns[b].label.c_str(), -1, &br, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                    }
+                }
+            }
+            RestoreDC(dc, saved);
+        }
+
+        SelectObject(dc, oldF);
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBr);
+
+        BitBlt(hdc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, oldBmp);
+        DeleteObject(bmp);
+        DeleteDC(dc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static HWND createCardTable(Page& pg, CardTable& ct, int x, int y, int w, int h) {
+    ct.hwnd = CreateWindowExA(0, "StockHubCardTable", "", WS_CHILD | WS_VSCROLL,
+                              x, y, w, h, hMain, NULL, hInst, &ct);
+    pg.ctrls.push_back(ct.hwnd);
+    return ct.hwnd;
+}
+
+static WNDPROC origHintEditProc = NULL;
+static LRESULT CALLBACK HintEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    LRESULT res = CallWindowProcA(origHintEditProc, hwnd, msg, wp, lp);
+    if (msg == WM_PAINT && GetWindowTextLengthA(hwnd) == 0) {
+        const char* hint = (const char*)GetPropA(hwnd, "SH_HINT");
+        if (hint && hint[0]) {
+            HDC dc = GetDC(hwnd);
+            RECT r;
+            GetClientRect(hwnd, &r);
+            SetBkMode(dc, TRANSPARENT);
+            HFONT oldF = (HFONT)SelectObject(dc, fUI);
+            SetTextColor(dc, COL_MUTED);
+            DrawTextA(dc, hint, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+            SelectObject(dc, oldF);
+            ReleaseDC(hwnd, dc);
+        }
+    }
+    return res;
+}
+
+static HWND createRoundedSearch(Page& pg, int x, int y, int w, int h, const char* hint) {
+    HWND e = mk("EDIT", "", ES_AUTOHSCROLL, x + 12, y + (h - 20) / 2, w - 24, 20);
+    SetPropA(e, "SH_HINT", (HANDLE)hint);
+    WNDPROC prev = (WNDPROC)SetWindowLongPtrA(e, GWLP_WNDPROC, (LONG_PTR)HintEditProc);
+    if (!origHintEditProc) origHintEditProc = prev;
+    pg.ctrls.push_back(e);
+    return e;
+}
+
+static CardTable ctSup, ctCli, ctStockProd, ctStockMove, ctSales, ctFinance;
+
+// =====================================================================
 //  Suppliers / Clients (same code, sup = true for suppliers)
 // =====================================================================
 
@@ -673,16 +1032,82 @@ static Party* findParty(vector<Party>& d, const string& id) {
 static void buildPartyPage(Page& pg, vector<Party>& data, bool sup) {
     Page* p = &pg;
     vector<Party>* d = &data;
+    CardTable* ct = sup ? &ctSup : &ctCli;
     string what = sup ? "Supplier" : "Client";
 
-    pg.search = pEdit(pg, X0, 76, sup ? 230 : 300);
+    pg.search = createRoundedSearch(pg, X0, 74, sup ? 230 : 280, 36,
+                                    sup ? "Search supplier or city" : "Search client or city");
     if (sup) {
-        pg.c1 = pCombo(pg, X0 + 240, 76, 140, "All status|Active|Inactive");
-        pg.c2 = pCombo(pg, X0 + 390, 76, 150, "Sort: Name|Sort: City|Sort: Newest");
+        pg.c1 = pCombo(pg, X0 + 240, 78, 140, "All status|Active|Inactive");
+        pg.c2 = pCombo(pg, X0 + 390, 78, 150, "Sort: Name|Sort: City|Sort: Newest");
     }
-    pg.list = pList(pg, X0, 118, CW, 330, "ID:100|Name:360|City:250|Status:150");
 
-    pg.refresh = [p, d]() {
+    ct->padX = 18;
+    ct->hdrH = 44;
+    ct->rowH = 54;
+    ct->btnH = 32;
+    ct->btnGap = 8;
+    ct->emptyText = sup ? "No suppliers found." : "No clients found.";
+    ct->actionsTitle = "Actions";
+    ct->cols.clear();
+    ct->cols.push_back(ctCol("ID", 60));
+    ct->cols.push_back(ctCol("Name", 242, true));
+    ct->cols.push_back(ctCol("City", 158));
+    ct->cols.push_back(ctCol("Status", 86, false, true));
+    createCardTable(pg, *ct, X0, 122, CW, 424);
+
+    ct->onBtn = [ct, d, sup, what](int row, int btn) {
+        if (row < 0 || row >= (int)ct->rows.size()) return;
+        string id = ct->rows[row].id;
+        Party* s = findParty(*d, id);
+        if (!s) return;
+        if (btn == 0) {
+            string t = "ID: " + s->id + "\nName: " + s->name + "\nEmail: " + (s->email.empty() ? "-" : s->email) +
+                       "\nPhone: " + (s->phone.empty() ? "-" : s->phone) + "\nCity: " + (s->city.empty() ? "-" : s->city) +
+                       "\nStatus: " + (s->active ? "Active" : "Inactive") + "\n\n";
+            if (sup) {
+                int n = 0;
+                string list;
+                for (Product* pr = pm.getHead(); pr; pr = pr->next)
+                    if (pr->supplierId == id) { n++; list += "  - " + pr->name + " [" + pr->size + "]  (" + fmtMoney(pr->price) + ")\n"; }
+                t += "Products (" + to_string(n) + "):\n" + (list.empty() ? "  None\n" : list);
+            } else {
+                int n = 0;
+                double sum = 0;
+                string list;
+                for (size_t i = 0; i < txns.size(); i++)
+                    if (txns[i].cid == id) { n++; sum += txns[i].amount; list += "  - " + txns[i].note + "  (" + fmtMoney(txns[i].amount) + ")\n"; }
+                t += "Purchases (" + to_string(n) + ") - " + fmtMoney(sum) + ":\n" + (list.empty() ? "  None\n" : list);
+            }
+            infoBox(t, sup ? "Supplier details" : "Client details");
+        } else if (btn == 1) {
+            Party np = *s;
+            if (!partyForm(sup ? "Update supplier" : "Update client", np)) return;
+            *s = np;
+            refreshAll();
+            setStatus(what + " updated.");
+        } else if (btn == 2) {
+            s->active = !s->active;
+            refreshAll();
+            setStatus(what + " " + s->id + " is now " + (s->active ? "Active." : "Inactive."));
+        } else if (btn == 3) {
+            string msg = sup ? "Delete this supplier and its products? This cannot be undone."
+                             : "Delete this client?";
+            if (!confirmBox(msg)) return;
+            if (sup) {
+                vector<string> ids;
+                for (Product* pr = pm.getHead(); pr; pr = pr->next)
+                    if (pr->supplierId == id) ids.push_back(pr->id);
+                for (size_t i = 0; i < ids.size(); i++) { string err; pm.deleteProduct(ids[i], err); }
+            }
+            for (size_t i = 0; i < d->size(); i++)
+                if ((*d)[i].id == id) { d->erase(d->begin() + i); break; }
+            refreshAll();
+            setStatus(what + " deleted.");
+        }
+    };
+
+    pg.refresh = [p, d, ct]() {
         string k = toLower(getText(p->search));
         int flt = comboSel(p->c1), srt = comboSel(p->c2);
         vector<Party> a;
@@ -698,18 +1123,25 @@ static void buildPartyPage(Page& pg, vector<Party>& data, bool sup) {
             if (srt == 1) return toLower(x.city) < toLower(y.city);
             return x.id > y.id;
         });
-        vector<vector<string> > rows;
+        ct->rows.clear();
         for (size_t i = 0; i < a.size(); i++) {
-            vector<string> r;
-            r.push_back(a[i].id); r.push_back(a[i].name); r.push_back(a[i].city);
-            r.push_back(a[i].active ? "Active" : "Inactive");
-            rows.push_back(r);
+            CTRow row;
+            row.id = a[i].id;
+            row.cells.push_back(a[i].id);
+            row.cells.push_back(a[i].name);
+            row.cells.push_back(a[i].city);
+            row.cells.push_back(a[i].active ? "Active" : "Inactive");
+            row.btns.push_back(ctBtn("Details", 66));
+            row.btns.push_back(ctBtn("Edit", 52));
+            row.btns.push_back(ctBtn(a[i].active ? "Deactivate" : "Activate", 90));
+            row.btns.push_back(ctBtn("Delete", 64, true));
+            ct->rows.push_back(row);
         }
-        fillList(p->list, rows);
+        ctRefresh(ct);
     };
 
     string addText = "+ Add " + what;
-    pBtn(pg, addText.c_str(), X0 + CW - 170, 74, 170, 0, [d, sup, what]() {
+    pBtnRet(pg, addText.c_str(), X0 + CW - 160, 74, 160, 36, 0, [d, sup, what]() {
         Party np;
         if (!partyForm(sup ? "Add supplier" : "Add client", np)) return;
         np.id = nextId(sup ? 'S' : 'C', *d);
@@ -717,67 +1149,6 @@ static void buildPartyPage(Page& pg, vector<Party>& data, bool sup) {
         d->push_back(np);
         refreshAll();
         setStatus(what + " added.");
-    });
-
-    pBtn(pg, "Details", X0, 460, 130, 1, [p, d, sup]() {
-        string id = selectedId(p->list);
-        Party* s = findParty(*d, id);
-        if (!s) { warnBox("Select a row in the table first."); return; }
-        string t = "ID: " + s->id + "\nName: " + s->name + "\nEmail: " + (s->email.empty() ? "-" : s->email) +
-                   "\nPhone: " + (s->phone.empty() ? "-" : s->phone) + "\nCity: " + (s->city.empty() ? "-" : s->city) +
-                   "\nStatus: " + (s->active ? "Active" : "Inactive") + "\n\n";
-        if (sup) {
-            int n = 0;
-            string list;
-            for (Product* pr = pm.getHead(); pr; pr = pr->next)
-                if (pr->supplierId == id) { n++; list += "  - " + pr->name + "  (" + fmtMoney(pr->price) + ")\n"; }
-            t += "Products (" + to_string(n) + "):\n" + (list.empty() ? "  None\n" : list);
-        } else {
-            int n = 0;
-            double sum = 0;
-            string list;
-            for (size_t i = 0; i < txns.size(); i++)
-                if (txns[i].cid == id) { n++; sum += txns[i].amount; list += "  - " + txns[i].note + "  (" + fmtMoney(txns[i].amount) + ")\n"; }
-            t += "Purchases (" + to_string(n) + ") - " + fmtMoney(sum) + ":\n" + (list.empty() ? "  None\n" : list);
-        }
-        infoBox(t, sup ? "Supplier details" : "Client details");
-    });
-
-    pBtn(pg, "Edit", X0 + 138, 460, 130, 1, [p, d, sup, what]() {
-        Party* s = findParty(*d, selectedId(p->list));
-        if (!s) { warnBox("Select a row in the table first."); return; }
-        Party np = *s;
-        if (!partyForm(sup ? "Update supplier" : "Update client", np)) return;
-        *s = np;
-        refreshAll();
-        setStatus(what + " updated.");
-    });
-
-    pBtn(pg, "Activate / Deactivate", X0 + 276, 460, 200, 1, [p, d, what]() {
-        Party* s = findParty(*d, selectedId(p->list));
-        if (!s) { warnBox("Select a row in the table first."); return; }
-        s->active = !s->active;
-        refreshAll();
-        setStatus(what + " " + s->id + " is now " + (s->active ? "Active." : "Inactive."));
-    });
-
-    pBtn(pg, "Delete", X0 + 484, 460, 130, 2, [p, d, sup, what]() {
-        string id = selectedId(p->list);
-        Party* s = findParty(*d, id);
-        if (!s) { warnBox("Select a row in the table first."); return; }
-        string msg = sup ? "Delete this supplier and its products? This cannot be undone."
-                         : "Delete this client?";
-        if (!confirmBox(msg)) return;
-        if (sup) {
-            vector<string> ids;
-            for (Product* pr = pm.getHead(); pr; pr = pr->next)
-                if (pr->supplierId == id) ids.push_back(pr->id);
-            for (size_t i = 0; i < ids.size(); i++) { string err; pm.deleteProduct(ids[i], err); }
-        }
-        for (size_t i = 0; i < d->size(); i++)
-            if ((*d)[i].id == id) { d->erase(d->begin() + i); break; }
-        refreshAll();
-        setStatus(what + " deleted.");
     });
 }
 
@@ -797,11 +1168,17 @@ static vector<string> clientItems() {
         if (clients[i].active) it.push_back(clients[i].id + " - " + clients[i].name);
     return it;
 }
+static vector<string> sizeItems() {
+    static const char* SIZES[7] = { "XS", "S", "M", "L", "XL", "XXL", "Free Size" };
+    vector<string> it;
+    for (int i = 0; i < 7; i++) it.push_back(SIZES[i]);
+    return it;
+}
 static vector<string> productItems(bool onlyInStock) {
     vector<string> it;
     for (Product* p = pm.getHead(); p; p = p->next)
         if (!onlyInStock || p->quantity > 0)
-            it.push_back(p->id + " - " + p->name + " (stock " + to_string(p->quantity) + ")");
+            it.push_back(p->id + " - " + p->name + " [" + p->size + "] (stock " + to_string(p->quantity) + ")");
     return it;
 }
 
@@ -809,6 +1186,7 @@ static void addProductAction() {
     if (suppliers.empty()) { warnBox("Add a supplier first."); return; }
     vector<FField> f;
     f.push_back(ff("Product name", 0));
+    f.push_back(ff("Size", 1, "M", sizeItems()));
     f.push_back(ff("Supplier", 1, "", supplierItems(false)));
     f.push_back(ff("Price", 0));
     f.push_back(ff("Quantity (opening stock)", 0, "0"));
@@ -816,15 +1194,34 @@ static void addProductAction() {
     bool ok = runForm("Add product", f, "Add product", [&newId](vector<FField>& v) -> string {
         double price;
         int qty;
-        if (!parsePrice(v[2].value, price)) return "Price must be a number (0 or more).";
-        if (!parseQty(v[3].value, qty, true)) return "Quantity must be a whole number (0 or more).";
+        if (!parsePrice(v[3].value, price)) return "Price must be a number (0 or more).";
+        if (!parseQty(v[4].value, qty, true)) return "Quantity must be a whole number (0 or more).";
         string err;
-        newId = pm.addProduct(v[0].value, idOf(v[1].value), price, err);
+        newId = pm.addProduct(v[0].value, v[1].value, idOf(v[2].value), price, err);
         if (newId.empty()) return err;
         if (qty > 0) sm.stockIn(newId, qty, "Adjustment", err);
         return "";
     });
     if (ok) { refreshAll(); setStatus("Product added. ID = " + newId); }
+}
+
+static void editProductAction(const string& pid) {
+    Product* p = pm.findProduct(pid);
+    if (!p) { warnBox("Product not found."); return; }
+    if (suppliers.empty()) { warnBox("Add a supplier first."); return; }
+    vector<FField> f;
+    f.push_back(ff("Product name", 0, p->name));
+    f.push_back(ff("Size", 1, p->size, sizeItems()));
+    f.push_back(ff("Supplier", 1, p->supplierId + " - " + supName(p->supplierId), supplierItems(false)));
+    f.push_back(ff("Price", 0, num2(p->price)));
+    bool ok = runForm("Edit product " + p->id, f, "Save", [pid](vector<FField>& v) -> string {
+        double price;
+        if (!parsePrice(v[3].value, price)) return "Price must be a number (0 or more).";
+        string err;
+        if (!pm.updateProduct(pid, v[0].value, v[1].value, idOf(v[2].value), price, err)) return err;
+        return "";
+    });
+    if (ok) { refreshAll(); setStatus("Product updated. ID = " + pid); }
 }
 
 static bool saleForm(const string& fixedPid) {
@@ -893,40 +1290,373 @@ static void restockAction(const string& pid) {
     if (ok) { refreshAll(); setStatus("Restock recorded."); }
 }
 
+struct ProdRow {
+    string id, name, size, supplier, price, qty;
+};
+
+static const int PROD_SEARCH_Y = 74;
+static const int PROD_SEARCH_W = 248;
+static const int PROD_SEARCH_H = 38;
+static const int PROD_CARD_Y   = 126;
+static const int PROD_HDR_H    = 48;
+static const int PROD_ROW_H    = 60;
+
+static HWND hProdCard = NULL;
+static HWND hProdAddBtn = NULL;
+static WNDPROC origSearchProc = NULL;
+static vector<ProdRow> prodRows;
+static int prodScroll = 0;
+static int prodHoverRow = -1, prodHoverBtn = -1;
+static int prodPressRow = -1, prodPressBtn = -1;
+static bool prodTracking = false;
+
+static void prodCardLayout(int w, int colX[7], int colW[7], int btnW[4], int& btnGap) {
+    int padX = 16;
+    int extra = max(0, w - CW);
+    int wId = 52;
+    int wProd = 142 + extra / 2;
+    int wSize = 76;
+    int wSup = 140 + (extra - extra / 2);
+    int wPrice = 68;
+    int wQty = 48;
+    int wAct = max(322, w - 2 * padX - (wId + wProd + wSize + wSup + wPrice + wQty));
+
+    colX[0] = padX;                colW[0] = wId;
+    colX[1] = colX[0] + wId;       colW[1] = wProd;
+    colX[2] = colX[1] + wProd;     colW[2] = wSize;
+    colX[3] = colX[2] + wSize;     colW[3] = wSup;
+    colX[4] = colX[3] + wSup;      colW[4] = wPrice;
+    colX[5] = colX[4] + wPrice;    colW[5] = wQty;
+    colX[6] = colX[5] + wQty;      colW[6] = wAct;
+
+    btnW[0] = 104;
+    btnW[1] = 72;
+    btnW[2] = 56;
+    btnW[3] = 66;
+    btnGap = 8;
+}
+
+static RECT prodCardBtnRect(int rowIdx, int btnIdx, int w) {
+    int colX[7], colW[7], btnW[4], btnGap = 8;
+    prodCardLayout(w, colX, colW, btnW, btnGap);
+    int yTop = PROD_HDR_H + rowIdx * PROD_ROW_H - prodScroll;
+    int btnY = yTop + (PROD_ROW_H - 34) / 2;
+    int x = colX[6];
+    for (int i = 0; i < btnIdx; i++) x += btnW[i] + btnGap;
+    RECT r = { x, btnY, x + btnW[btnIdx], btnY + 34 };
+    return r;
+}
+
+static int prodMaxScroll(int cardH) {
+    int bodyH = max(1, cardH - PROD_HDR_H - 6);
+    return max(0, (int)prodRows.size() * PROD_ROW_H - bodyH);
+}
+
+static void syncProdScroll() {
+    if (!hProdCard) return;
+    RECT rc;
+    GetClientRect(hProdCard, &rc);
+    int bodyH = max(1, (int)rc.bottom - PROD_HDR_H - 6);
+    int mx = prodMaxScroll(rc.bottom);
+    if (prodScroll < 0) prodScroll = 0;
+    if (prodScroll > mx) prodScroll = mx;
+
+    SCROLLINFO si;
+    ZeroMemory(&si, sizeof(si));
+    si.cbSize = sizeof(si);
+    si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    si.nMin = 0;
+    si.nMax = max(0, (int)prodRows.size() * PROD_ROW_H - 1);
+    si.nPage = (UINT)bodyH;
+    si.nPos = prodScroll;
+    SetScrollInfo(hProdCard, SB_VERT, &si, TRUE);
+}
+
+static bool prodCardHitTest(int mx, int my, int w, int h, int& outRow, int& outBtn) {
+    outRow = -1;
+    outBtn = -1;
+    if (my < PROD_HDR_H || my >= h - 4) return false;
+    for (size_t i = 0; i < prodRows.size(); i++) {
+        int yTop = PROD_HDR_H + (int)i * PROD_ROW_H - prodScroll;
+        if (my < yTop || my >= yTop + PROD_ROW_H) continue;
+        for (int b = 0; b < 4; b++) {
+            RECT r = prodCardBtnRect((int)i, b, w);
+            if (mx >= r.left && mx < r.right && my >= r.top && my < r.bottom) {
+                outRow = (int)i;
+                outBtn = b;
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
+static void triggerProdBtn(int row, int btn) {
+    if (row < 0 || row >= (int)prodRows.size()) return;
+    string pid = prodRows[row].id;
+    if (btn == 0) {
+        if (saleForm(pid)) { refreshAll(); setStatus("Sale recorded (delivery: pending)."); }
+    } else if (btn == 1) {
+        restockAction(pid);
+    } else if (btn == 2) {
+        editProductAction(pid);
+    } else if (btn == 3) {
+        if (!pm.findProduct(pid)) return;
+        if (!confirmBox("Delete this product?")) return;
+        string err;
+        if (pm.deleteProduct(pid, err)) { refreshAll(); setStatus("Product deleted."); }
+        else warnBox(err);
+    }
+}
+
+static LRESULT CALLBACK SearchEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    LRESULT res = CallWindowProcA(origSearchProc, hwnd, msg, wp, lp);
+    if (msg == WM_PAINT && GetWindowTextLengthA(hwnd) == 0) {
+        HDC dc = GetDC(hwnd);
+        RECT r;
+        GetClientRect(hwnd, &r);
+        SetBkMode(dc, TRANSPARENT);
+        HFONT oldF = (HFONT)SelectObject(dc, fUI);
+        SetTextColor(dc, COL_MUTED);
+        DrawTextA(dc, "Search product, size or supplier", -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+        SelectObject(dc, oldF);
+        ReleaseDC(hwnd, dc);
+    }
+    return res;
+}
+
+static LRESULT CALLBACK ProdCardProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_SIZE:
+        syncProdScroll();
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    case WM_VSCROLL: {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int code = LOWORD(wp);
+        int mx = prodMaxScroll(rc.bottom);
+        int page = max(PROD_ROW_H, (int)rc.bottom - PROD_HDR_H - PROD_ROW_H);
+        if (code == SB_LINEUP) prodScroll -= 30;
+        else if (code == SB_LINEDOWN) prodScroll += 30;
+        else if (code == SB_PAGEUP) prodScroll -= page;
+        else if (code == SB_PAGEDOWN) prodScroll += page;
+        else if (code == SB_THUMBTRACK || code == SB_THUMBPOSITION) {
+            SCROLLINFO si = { sizeof(si), SIF_TRACKPOS };
+            GetScrollInfo(hwnd, SB_VERT, &si);
+            prodScroll = si.nTrackPos;
+        }
+        if (prodScroll < 0) prodScroll = 0;
+        if (prodScroll > mx) prodScroll = mx;
+        syncProdScroll();
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+    case WM_MOUSEWHEEL: {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int delta = GET_WHEEL_DELTA_WPARAM(wp);
+        prodScroll -= (delta / 120) * 40;
+        int mx = prodMaxScroll(rc.bottom);
+        if (prodScroll < 0) prodScroll = 0;
+        if (prodScroll > mx) prodScroll = mx;
+        syncProdScroll();
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        if (!prodTracking) {
+            TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+            TrackMouseEvent(&tme);
+            prodTracking = true;
+        }
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int r = -1, b = -1;
+        prodCardHitTest((short)LOWORD(lp), (short)HIWORD(lp), rc.right, rc.bottom, r, b);
+        if (r != prodHoverRow || b != prodHoverBtn) {
+            prodHoverRow = r;
+            prodHoverBtn = b;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        prodTracking = false;
+        if (prodHoverRow != -1 || prodHoverBtn != -1) {
+            prodHoverRow = -1;
+            prodHoverBtn = -1;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && prodHoverBtn >= 0) {
+            SetCursor(LoadCursorA(NULL, (LPCSTR)IDC_HAND));
+            return TRUE;
+        }
+        break;
+    case WM_LBUTTONDOWN: {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int r = -1, b = -1;
+        if (prodCardHitTest((short)LOWORD(lp), (short)HIWORD(lp), rc.right, rc.bottom, r, b)) {
+            prodPressRow = r;
+            prodPressBtn = b;
+            SetCapture(hwnd);
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        int pr = prodPressRow, pb = prodPressBtn;
+        if (pr >= 0) {
+            ReleaseCapture();
+            prodPressRow = -1;
+            prodPressBtn = -1;
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            int r = -1, b = -1;
+            prodCardHitTest((short)LOWORD(lp), (short)HIWORD(lp), rc.right, rc.bottom, r, b);
+            InvalidateRect(hwnd, NULL, FALSE);
+            if (r == pr && b == pb) triggerProdBtn(r, b);
+        }
+        return 0;
+    }
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int w = rc.right, h = rc.bottom;
+
+        HDC dc = CreateCompatibleDC(hdc);
+        HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+        HBITMAP oldBmp = (HBITMAP)SelectObject(dc, bmp);
+
+        FillRect(dc, &rc, brBg);
+        SetBkMode(dc, TRANSPARENT);
+
+        HBRUSH oldBr = (HBRUSH)SelectObject(dc, brCard);
+        HPEN oldPen = (HPEN)SelectObject(dc, penBorder);
+        RoundRect(dc, 0, 0, w, h, 14, 14);
+
+        int colX[7], colW[7], btnW[4], btnGap = 8;
+        prodCardLayout(w, colX, colW, btnW, btnGap);
+
+        static const char* HDRS[7] = { "ID", "Product", "Size", "Supplier", "Price", "Qty", "Actions" };
+        HFONT oldF = (HFONT)SelectObject(dc, fNav);
+        SetTextColor(dc, COL_MUTED);
+        for (int c = 0; c < 7; c++) {
+            RECT hr = { colX[c], 12, colX[c] + colW[c] - 8, PROD_HDR_H - 4 };
+            DrawTextA(dc, HDRS[c], -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+        }
+
+        MoveToEx(dc, 16, PROD_HDR_H - 1, NULL);
+        LineTo(dc, w - 16, PROD_HDR_H - 1);
+
+        int saved = SaveDC(dc);
+        IntersectClipRect(dc, 2, PROD_HDR_H, w - 2, h - 4);
+
+        if (prodRows.empty()) {
+            SelectObject(dc, fUI);
+            SetTextColor(dc, COL_MUTED);
+            RECT er = { 24, PROD_HDR_H, w - 24, h - 12 };
+            const char* msgText = (pm.getHead() == NULL) ? "No products yet." : "No products found.";
+            DrawTextA(dc, msgText, -1, &er, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+        } else {
+            static const char* BTNS[4] = { "Sell to client", "Restock", "Edit", "Delete" };
+            for (size_t i = 0; i < prodRows.size(); i++) {
+                int y0 = PROD_HDR_H + (int)i * PROD_ROW_H - prodScroll;
+                if (y0 + PROD_ROW_H < PROD_HDR_H || y0 >= h) continue;
+
+                if (i > 0) {
+                    SelectObject(dc, penBorder);
+                    MoveToEx(dc, 16, y0, NULL);
+                    LineTo(dc, w - 16, y0);
+                }
+
+                const ProdRow& row = prodRows[i];
+                const string* vals[6] = { &row.id, &row.name, &row.size, &row.supplier, &row.price, &row.qty };
+                for (int c = 0; c < 6; c++) {
+                    SelectObject(dc, c == 1 ? fBold : fUI);
+                    SetTextColor(dc, COL_TEXT);
+                    RECT cr = { colX[c], y0, colX[c] + colW[c] - 8, y0 + PROD_ROW_H };
+                    DrawTextA(dc, vals[c]->c_str(), -1, &cr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+                }
+
+                for (int b = 0; b < 4; b++) {
+                    RECT br = prodCardBtnRect((int)i, b, w);
+                    bool active = ((int)i == prodPressRow && b == prodPressBtn) ||
+                                  ((int)i == prodHoverRow && b == prodHoverBtn);
+                    HBRUSH bBrush = (b < 3) ? (active ? brGrayDk : brGray) : (active ? brRedDk : brRed);
+                    COLORREF tCol = (b < 3) ? RGB(30, 41, 59) : RGB(153, 27, 27);
+                    SelectObject(dc, bBrush);
+                    SelectObject(dc, GetStockObject(NULL_PEN));
+                    RoundRect(dc, br.left, br.top, br.right, br.bottom, 10, 10);
+                    SelectObject(dc, fNav);
+                    SetTextColor(dc, tCol);
+                    DrawTextA(dc, BTNS[b], -1, &br, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+                }
+            }
+        }
+
+        RestoreDC(dc, saved);
+        SelectObject(dc, oldF);
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBr);
+
+        BitBlt(hdc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, oldBmp);
+        DeleteObject(bmp);
+        DeleteDC(dc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
 static void buildProductPage(Page& pg) {
     Page* p = &pg;
-    pg.search = pEdit(pg, X0, 76, 300);
-    pg.list = pList(pg, X0, 118, CW, 330, "ID:90|Product:280|Supplier:260|Price:130|Qty:120");
+    pg.search = mk("EDIT", "", ES_AUTOHSCROLL, X0 + 12, PROD_SEARCH_Y + 9, PROD_SEARCH_W - 24, 20);
+    origSearchProc = (WNDPROC)SetWindowLongPtrA(pg.search, GWLP_WNDPROC, (LONG_PTR)SearchEditProc);
+    pg.ctrls.push_back(pg.search);
+
+    hProdAddBtn = pBtnRet(pg, "+ Add Product", X0 + CW - 144, PROD_SEARCH_Y, 144, PROD_SEARCH_H, 0,
+                          []() { addProductAction(); });
+
+    hProdCard = CreateWindowExA(0, "StockHubProdCard", "", WS_CHILD | WS_VSCROLL,
+                                X0, PROD_CARD_Y, CW, CH - PROD_CARD_Y - 36,
+                                hMain, NULL, hInst, NULL);
+    pg.ctrls.push_back(hProdCard);
 
     pg.refresh = [p]() {
         string k = toLower(getText(p->search));
-        vector<vector<string> > rows;
+        prodRows.clear();
         for (Product* pr = pm.getHead(); pr; pr = pr->next) {
-            if (!k.empty() && toLower(pr->name + pr->id + supName(pr->supplierId) + pr->supplierId).find(k) == string::npos)
+            string sn = supName(pr->supplierId);
+            if (!k.empty() &&
+                toLower(pr->id).find(k) == string::npos &&
+                toLower(pr->name).find(k) == string::npos &&
+                toLower(pr->size).find(k) == string::npos &&
+                toLower(sn).find(k) == string::npos)
                 continue;
-            vector<string> r;
-            r.push_back(pr->id); r.push_back(pr->name); r.push_back(supName(pr->supplierId));
-            r.push_back(fmtMoney(pr->price)); r.push_back(to_string(pr->quantity));
-            rows.push_back(r);
+            ProdRow row;
+            row.id = pr->id;
+            row.name = pr->name;
+            row.size = pr->size;
+            row.supplier = sn;
+            row.price = fmtMoney(pr->price);
+            row.qty = to_string(pr->quantity);
+            prodRows.push_back(row);
         }
-        fillList(p->list, rows);
+        prodHoverRow = prodHoverBtn = prodPressRow = prodPressBtn = -1;
+        syncProdScroll();
+        if (hProdCard) InvalidateRect(hProdCard, NULL, FALSE);
     };
-
-    pBtn(pg, "+ Add Product", X0 + CW - 170, 74, 170, 0, []() { addProductAction(); });
-    pBtn(pg, "Sell to client", X0, 460, 160, 1, [p]() {
-        string id = selectedId(p->list);
-        if (id.empty()) { warnBox("Select a product in the table first."); return; }
-        if (saleForm(id)) { refreshAll(); setStatus("Sale recorded (delivery: pending)."); }
-    });
-    pBtn(pg, "Restock", X0 + 168, 460, 130, 1, [p]() { restockAction(selectedId(p->list)); });
-    pBtn(pg, "Delete", X0 + 306, 460, 130, 2, [p]() {
-        string id = selectedId(p->list);
-        if (!pm.findProduct(id)) { warnBox("Select a product in the table first."); return; }
-        if (!confirmBox("Delete this product?")) return;
-        string err;
-        if (pm.deleteProduct(id, err)) { refreshAll(); setStatus("Product deleted."); }
-        else warnBox(err);
-    });
 }
 
 // =====================================================================
@@ -955,28 +1685,54 @@ static void stockMoveAction(bool in) {
 }
 
 static void buildStockPage(Page& pg) {
-    Page* p = &pg;
-    pg.list = pList(pg, X0, 244, 420, 290, "Product:150|Supplier:120|In stock:70|Status:80");
-    pg.list2 = pList(pg, X0 + 434, 244, 476, 290, "Date:130|Product:120|Type:80|Qty:60|Reason:80");
+    ctStockProd.padX = 12;
+    ctStockProd.hdrH = 40;
+    ctStockProd.rowH = 44;
+    ctStockProd.emptyText = "No products yet.";
+    ctStockProd.cols.clear();
+    ctStockProd.cols.push_back(ctCol("Product", 112, true));
+    ctStockProd.cols.push_back(ctCol("Supplier", 122));
+    ctStockProd.cols.push_back(ctCol("Qty", 42));
+    ctStockProd.cols.push_back(ctCol("Status", 102, false, true));
+    createCardTable(pg, ctStockProd, X0, 244, 420, 302);
 
-    pg.refresh = [p]() {
-        vector<vector<string> > rows;
+    ctStockMove.padX = 12;
+    ctStockMove.hdrH = 40;
+    ctStockMove.rowH = 44;
+    ctStockMove.emptyText = "No movements yet.";
+    ctStockMove.cols.clear();
+    ctStockMove.cols.push_back(ctCol("Date", 128));
+    ctStockMove.cols.push_back(ctCol("Product", 108, true));
+    ctStockMove.cols.push_back(ctCol("Type", 46, false, true));
+    ctStockMove.cols.push_back(ctCol("Qty", 40));
+    ctStockMove.cols.push_back(ctCol("Reason", 113));
+    createCardTable(pg, ctStockMove, X0 + 434, 244, 476, 302);
+
+    pg.refresh = []() {
+        ctStockProd.rows.clear();
         for (Product* pr = pm.getHead(); pr; pr = pr->next) {
-            vector<string> r;
-            r.push_back(pr->name); r.push_back(supName(pr->supplierId)); r.push_back(to_string(pr->quantity));
-            r.push_back(pr->quantity < 1 ? "Out of stock" : pr->quantity < 100 ? "Low" : "OK");
-            rows.push_back(r);
+            CTRow row;
+            row.id = pr->id;
+            row.cells.push_back(pr->name);
+            row.cells.push_back(supName(pr->supplierId));
+            row.cells.push_back(to_string(pr->quantity));
+            row.cells.push_back(pr->quantity < 1 ? "Out of stock" : pr->quantity < 100 ? "Low" : "OK");
+            ctStockProd.rows.push_back(row);
         }
-        fillList(p->list, rows);
-        rows.clear();
+        ctRefresh(&ctStockProd);
+
+        ctStockMove.rows.clear();
         for (Movement* m = sm.getTail(); m; m = m->prev) {          // newest first
-            vector<string> r;
-            r.push_back(m->date); r.push_back(prodName(m->productId));
-            r.push_back(m->type == "IN" ? "Stock in" : "Stock out");
-            r.push_back(to_string(m->qty)); r.push_back(m->reason);
-            rows.push_back(r);
+            CTRow row;
+            row.id = m->id;
+            row.cells.push_back(m->date);
+            row.cells.push_back(prodName(m->productId));
+            row.cells.push_back(m->type == "IN" ? "In" : "Out");
+            row.cells.push_back(to_string(m->qty));
+            row.cells.push_back(m->reason);
+            ctStockMove.rows.push_back(row);
         }
-        fillList(p->list2, rows);
+        ctRefresh(&ctStockMove);
     };
 
     pBtn(pg, "+ Stock In", X0, 172, 150, 0, []() { stockMoveAction(true); });
@@ -994,8 +1750,55 @@ static Order* findOrder(const string& id) {
 
 static void buildSalesPage(Page& pg) {
     Page* p = &pg;
-    pg.c1 = pCombo(pg, X0, 172, 240, "All delivery statuses|Pending|Shipped|Delivered|Cancelled");
-    pg.list = pList(pg, X0, 214, CW, 250, "Sale:80|Date:110|Customer:180|Product:190|Qty:70|Total:130|Delivery:130");
+    pg.c1 = pCombo(pg, X0, 174, 240, "All delivery statuses|Pending|Shipped|Delivered|Cancelled");
+
+    ctSales.padX = 16;
+    ctSales.hdrH = 42;
+    ctSales.rowH = 50;
+    ctSales.btnH = 30;
+    ctSales.btnGap = 6;
+    ctSales.emptyText = "No sales found.";
+    ctSales.actionsTitle = "Actions";
+    ctSales.cols.clear();
+    ctSales.cols.push_back(ctCol("Sale", 52));
+    ctSales.cols.push_back(ctCol("Date", 94));
+    ctSales.cols.push_back(ctCol("Customer", 174, true));
+    ctSales.cols.push_back(ctCol("Product", 142));
+    ctSales.cols.push_back(ctCol("Qty", 42));
+    ctSales.cols.push_back(ctCol("Total", 82));
+    ctSales.cols.push_back(ctCol("Delivery", 78, false, true));
+    createCardTable(pg, ctSales, X0, 214, CW, 332);
+
+    ctSales.onBtn = [](int row, int btn) {
+        if (row < 0 || row >= (int)ctSales.rows.size()) return;
+        Order* o = findOrder(ctSales.rows[row].id);
+        if (!o) return;
+        if (btn == 0) {
+            if (o->status != "pending") { warnBox("Only pending sales can be marked as shipped."); return; }
+            o->status = "shipped";
+            refreshAll();
+            setStatus("Sale " + o->id + " marked as shipped.");
+        } else if (btn == 1) {
+            if (o->status != "shipped") { warnBox("Only shipped sales can be marked as delivered."); return; }
+            o->status = "delivered";
+            Txn t;
+            t.id = nextId('T', txns);
+            t.type = "income"; t.sid = ""; t.cid = o->cid;
+            t.note = "Sale " + o->id + ": " + to_string(o->qty) + " x " + prodName(o->pid);
+            t.amount = o->qty * o->price; t.date = todayStr();
+            txns.push_back(t);
+            refreshAll();
+            setStatus("Sale " + o->id + " delivered. Income recorded.");
+        } else if (btn == 2) {
+            if (o->status != "pending" && o->status != "shipped") { warnBox("Only pending or shipped sales can be cancelled."); return; }
+            if (!confirmBox("Cancel this sale and return the stock?")) return;
+            o->status = "cancelled";
+            string err;
+            sm.stockIn(o->pid, o->qty, "Return", err);
+            refreshAll();
+            setStatus("Sale " + o->id + " cancelled and stock returned.");
+        }
+    };
 
     pg.refresh = [p]() {
         static const char* names[5] = { "", "pending", "shipped", "delivered", "cancelled" };
@@ -1007,57 +1810,29 @@ static void buildSalesPage(Page& pg) {
             if (x.date != y.date) return x.date > y.date;
             return x.id > y.id;
         });
-        vector<vector<string> > rows;
+        ctSales.rows.clear();
         for (size_t i = 0; i < a.size(); i++) {
-            vector<string> r;
             string st = a[i].status;
             st[0] = (char)toupper(st[0]);
-            r.push_back(a[i].id); r.push_back(a[i].date); r.push_back(cliName(a[i].cid));
-            r.push_back(prodName(a[i].pid)); r.push_back(to_string(a[i].qty));
-            r.push_back(fmtMoney(a[i].qty * a[i].price)); r.push_back(st);
-            rows.push_back(r);
+            CTRow row;
+            row.id = a[i].id;
+            row.cells.push_back(a[i].id);
+            row.cells.push_back(a[i].date);
+            row.cells.push_back(cliName(a[i].cid));
+            row.cells.push_back(prodName(a[i].pid));
+            row.cells.push_back(to_string(a[i].qty));
+            row.cells.push_back(fmtMoney(a[i].qty * a[i].price));
+            row.cells.push_back(st);
+            row.btns.push_back(ctBtn("Ship", 56));
+            row.btns.push_back(ctBtn("Deliver", 68));
+            row.btns.push_back(ctBtn("Cancel", 64, true));
+            ctSales.rows.push_back(row);
         }
-        fillList(p->list, rows);
+        ctRefresh(&ctSales);
     };
 
-    pBtn(pg, "+ New Sale", X0 + CW - 170, 170, 170, 0, []() {
+    pBtn(pg, "+ New Sale", X0 + CW - 160, 170, 160, 0, []() {
         if (saleForm("")) { refreshAll(); setStatus("Sale recorded (delivery: pending)."); }
-    });
-
-    pBtn(pg, "Mark shipped", X0, 476, 160, 1, [p]() {
-        Order* o = findOrder(selectedId(p->list));
-        if (!o) { warnBox("Select a sale in the table first."); return; }
-        if (o->status != "pending") { warnBox("Only pending sales can be marked as shipped."); return; }
-        o->status = "shipped";
-        refreshAll();
-        setStatus("Sale " + o->id + " marked as shipped.");
-    });
-
-    pBtn(pg, "Mark delivered", X0 + 168, 476, 160, 1, [p]() {
-        Order* o = findOrder(selectedId(p->list));
-        if (!o) { warnBox("Select a sale in the table first."); return; }
-        if (o->status != "shipped") { warnBox("Only shipped sales can be marked as delivered."); return; }
-        o->status = "delivered";
-        Txn t;
-        t.id = nextId('T', txns);
-        t.type = "income"; t.sid = ""; t.cid = o->cid;
-        t.note = "Sale " + o->id + ": " + to_string(o->qty) + " x " + prodName(o->pid);
-        t.amount = o->qty * o->price; t.date = todayStr();
-        txns.push_back(t);
-        refreshAll();
-        setStatus("Sale " + o->id + " delivered. Income recorded.");
-    });
-
-    pBtn(pg, "Cancel sale", X0 + 336, 476, 140, 2, [p]() {
-        Order* o = findOrder(selectedId(p->list));
-        if (!o) { warnBox("Select a sale in the table first."); return; }
-        if (o->status != "pending" && o->status != "shipped") { warnBox("Only pending or shipped sales can be cancelled."); return; }
-        if (!confirmBox("Cancel this sale and return the stock?")) return;
-        o->status = "cancelled";
-        string err;
-        sm.stockIn(o->pid, o->qty, "Return", err);
-        refreshAll();
-        setStatus("Sale " + o->id + " cancelled and stock returned.");
     });
 }
 
@@ -1095,35 +1870,55 @@ static void addTxnAction() {
 }
 
 static void buildFinancePage(Page& pg) {
-    Page* p = &pg;
-    pg.list = pList(pg, X0, 334, CW, 170, "ID:60|Date:110|Type:90|Description:280|Supplier / Client:210|Amount:140");
+    ctFinance.padX = 16;
+    ctFinance.hdrH = 38;
+    ctFinance.rowH = 44;
+    ctFinance.btnH = 28;
+    ctFinance.btnGap = 6;
+    ctFinance.emptyText = "No transactions yet.";
+    ctFinance.actionsTitle = "Actions";
+    ctFinance.cols.clear();
+    ctFinance.cols.push_back(ctCol("ID", 54));
+    ctFinance.cols.push_back(ctCol("Date", 96));
+    ctFinance.cols.push_back(ctCol("Type", 80, false, true));
+    ctFinance.cols.push_back(ctCol("Description", 268, true));
+    ctFinance.cols.push_back(ctCol("Supplier / Client", 180));
+    ctFinance.cols.push_back(ctCol("Amount", 106));
+    createCardTable(pg, ctFinance, X0, 334, CW, 174);
 
-    pg.refresh = [p]() {
-        vector<Txn> a = txns;
-        stable_sort(a.begin(), a.end(), [](const Txn& x, const Txn& y) { return x.date > y.date; });
-        vector<vector<string> > rows;
-        for (size_t i = 0; i < a.size(); i++) {
-            vector<string> r;
-            string who = !a[i].sid.empty() ? supName(a[i].sid) : !a[i].cid.empty() ? cliName(a[i].cid) : "-";
-            r.push_back(a[i].id); r.push_back(a[i].date);
-            r.push_back(a[i].type == "income" ? "Income" : "Outcome");
-            r.push_back(a[i].note); r.push_back(who); r.push_back(fmtMoney(a[i].amount));
-            rows.push_back(r);
-        }
-        fillList(p->list, rows);
-    };
-
-    pBtn(pg, "+ Add transaction", X0, 514, 190, 0, []() { addTxnAction(); });
-    pBtn(pg, "Delete", X0 + 198, 514, 130, 2, [p]() {
-        string id = selectedId(p->list);
+    ctFinance.onBtn = [](int row, int btn) {
+        if (btn != 0 || row < 0 || row >= (int)ctFinance.rows.size()) return;
+        string id = ctFinance.rows[row].id;
         size_t idx = txns.size();
         for (size_t i = 0; i < txns.size(); i++) if (txns[i].id == id) idx = i;
-        if (idx == txns.size()) { warnBox("Select a transaction in the table first."); return; }
+        if (idx == txns.size()) return;
         if (!confirmBox("Delete this transaction?")) return;
         txns.erase(txns.begin() + idx);
         refreshAll();
         setStatus("Transaction deleted.");
-    });
+    };
+
+    pg.refresh = []() {
+        vector<Txn> a = txns;
+        stable_sort(a.begin(), a.end(), [](const Txn& x, const Txn& y) { return x.date > y.date; });
+        ctFinance.rows.clear();
+        for (size_t i = 0; i < a.size(); i++) {
+            string who = !a[i].sid.empty() ? supName(a[i].sid) : !a[i].cid.empty() ? cliName(a[i].cid) : "-";
+            CTRow row;
+            row.id = a[i].id;
+            row.cells.push_back(a[i].id);
+            row.cells.push_back(a[i].date);
+            row.cells.push_back(a[i].type == "income" ? "Income" : "Outcome");
+            row.cells.push_back(a[i].note);
+            row.cells.push_back(who);
+            row.cells.push_back(fmtMoney(a[i].amount));
+            row.btns.push_back(ctBtn("Delete", 64, true));
+            ctFinance.rows.push_back(row);
+        }
+        ctRefresh(&ctFinance);
+    };
+
+    pBtn(pg, "+ Add transaction", X0, 516, 180, 0, []() { addTxnAction(); });
 }
 
 // =====================================================================
@@ -1348,6 +2143,9 @@ static void paintSettings(HDC dc) {
 static void paintPage(HDC dc) {
     switch (curPage) {
     case PG_MENU: paintMenu(dc); break;
+    case PG_SUP: paintCard(dc, X0, 74, 230, 36); break;
+    case PG_CLI: paintCard(dc, X0, 74, 280, 36); break;
+    case PG_PRO: paintCard(dc, X0, PROD_SEARCH_Y, PROD_SEARCH_W, PROD_SEARCH_H); break;
     case PG_STK: paintStockCards(dc); break;
     case PG_SAL: paintSalesCards(dc); break;
     case PG_FIN: paintFinance(dc); break;
@@ -1565,6 +2363,24 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int nShow) {
     dc.hbrBackground = brCard;
     dc.lpszClassName = "StockHubDlg";
     RegisterClassA(&dc);
+
+    WNDCLASSA pc;
+    ZeroMemory(&pc, sizeof(pc));
+    pc.lpfnWndProc = ProdCardProc;
+    pc.hInstance = hi;
+    pc.hCursor = LoadCursorA(NULL, (LPCSTR)IDC_ARROW);
+    pc.hbrBackground = brBg;
+    pc.lpszClassName = "StockHubProdCard";
+    RegisterClassA(&pc);
+
+    WNDCLASSA tc;
+    ZeroMemory(&tc, sizeof(tc));
+    tc.lpfnWndProc = CardTableProc;
+    tc.hInstance = hi;
+    tc.hCursor = LoadCursorA(NULL, (LPCSTR)IDC_ARROW);
+    tc.hbrBackground = brBg;
+    tc.lpszClassName = "StockHubCardTable";
+    RegisterClassA(&tc);
 
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     RECT r = { 0, 0, X0 + CW + 28, CH };

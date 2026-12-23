@@ -10,6 +10,7 @@ class StockManager;   // defined in stock_movement.h
 struct Product {
     std::string id;          // P001
     std::string name;
+    std::string size;        // XS, S, M, L, XL, XXL, Free Size
     std::string supplierId;  // S001
     double price;
     int quantity;            // current stock (only StockManager changes it)
@@ -42,13 +43,13 @@ public:
     bool clientExists(const std::string& clientId);
 
     // Add a product linked to a supplier. Returns the new ID, or "" and sets err.
-    std::string addProduct(const std::string& name, const std::string& supplierId,
-                           double price, std::string& err);
+    std::string addProduct(const std::string& name, const std::string& size,
+                           const std::string& supplierId, double price, std::string& err);
 
     Product* findProduct(const std::string& id);   // NULL if not found
     Product* getHead();                            // to view all products
 
-    // Search by ID, name, or supplier ID. Fills results[], returns how many found.
+    // Search by ID, name, size, or supplier ID. Fills results[], returns how many found.
     int searchProducts(const std::string& keyword, Product* results[], int maxResults);
 
     // Sell to a client: stock out with reason "Sale". total = price * qty.
@@ -59,6 +60,11 @@ public:
     // Restock from supplier: stock in with reason "Purchase". cost = price * qty.
     bool restockProduct(StockManager* stock, const std::string& productId,
                         int qty, double& cost, std::string& err);
+
+    // Update product details (name, size, supplier, price). Quantity is managed by StockManager.
+    bool updateProduct(const std::string& productId, const std::string& name,
+                       const std::string& size, const std::string& supplierId,
+                       double price, std::string& err);
 
     // GUI must show the confirmation dialog BEFORE calling this.
     bool deleteProduct(const std::string& productId, std::string& err);
